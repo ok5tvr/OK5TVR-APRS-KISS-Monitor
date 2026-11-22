@@ -1,3 +1,7 @@
+## BBS se nepřipojí, APRS funguje — UV-K1 KISS TNC
+
+V aplikaci F4HWN KISS TNC pro Labs 6.3.0 a Fusion 7.0.0 byla reprodukována chyba: zahazuje krátké AX.25 řídicí rámce potřebné pro připojení BBS. Opravené doplňkové aplikace rádia, rozdělené podle verze firmwaru, a návod jsou v [firmware/kiss-bbs-fix](firmware/kiss-bbs-fix/README.md). Pouhá aktualizace monitoru tuto chybu rádia neodstraní. Oprava prošla testy C demodulátoru a ARM sestavením; skutečné RF spojení zatím nebylo ověřeno.
+
 ## Nativní aplikace Windows v2.6
 
 **`spustit.bat`** nyní otevírá aktualizovanou aplikaci přímo v jednom nativním okně, bez prohlížeče. Nová karta **Stanice / nastavení** obsahuje společný CALL, SSID jednotlivých rolí, sériové/TCP KISS TNC, explicitní přepínání APRS / BBS / OFF a konfiguraci BBS. CALL se zobrazuje v záhlaví a názvu okna; iGate a DIGI značky se odvozují ze společné identity.

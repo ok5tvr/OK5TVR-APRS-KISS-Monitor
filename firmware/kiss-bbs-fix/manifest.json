@@ -1,0 +1,28 @@
+{
+  "upstream": "https://github.com/armel/uv-k1-k5v3-firmware-custom",
+  "compiler": "Arm GNU Toolchain 13.3.Rel1, GCC 13.3.1 20240614",
+  "date": "2026-11-22",
+  "hardware_tested": false,
+  "builds": [
+    {
+      "firmware": "v6.3.0",
+      "path": "labs-v6.3.0/KISSBBS.app",
+      "commit": "ca3a4271386049e7b459b215cef0ad0eea1a30ca",
+      "sha256": "a770147db2a6a09696b8bf01f38d1c8f04f6e8c493bcd4a30f3d118eab0443e0",
+      "stock_sha256": "885e9ea6e2da26c019ca81cbe95be2fc1f0c3dd0cea1e6f6c60e4fd0c4218bb4",
+      "code_bytes": 3620,
+      "short_frame_cases": 14,
+      "existing_cases": 19
+    },
+    {
+      "firmware": "v7.0.0",
+      "path": "fusion-v7.0.0/KISSBBS.app",
+      "commit": "f6f34cbc3e10dd688f8348cc7f4300a859064621",
+      "sha256": "51f8ef5adfcb42ddde851364b5afb9987916d13f2f86ef63c570dbedf7047c94",
+      "stock_sha256": "ccd3380e7bf3f93306cad9ac10474991081d984dfda3974e5aed3a67bf44db69",
+      "code_bytes": 3624,
+      "short_frame_cases": 14,
+      "existing_cases": 19
+    }
+  ]
+}
