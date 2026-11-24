@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>OK5TVR · APRS zprávy</title>
+<title>OK5TVR · APRS chat</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1421;--surface:#142438;--surface2:#1b3249;--line:#36556d;--ink:#f0f7fc;--muted:#b5c8d7;--accent:#4cd4b8;--warn:#ffd089;--danger:#ff9aa6}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.52 system-ui,Segoe UI,Arial,sans-serif}
@@ -31,14 +31,26 @@ button.primary{background:#128073;border-color:#3bbda9}button.danger{color:#ffd2
 .entry-body{padding:8px 0;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}.entry-footer{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
 #toast{position:sticky;bottom:9px;padding:11px 14px;margin-top:15px;background:#214156;border:1px solid #557b8b;border-radius:9px;color:#fff;white-space:pre-wrap;min-height:41px}
 #custom_path_wrap{display:none}#counter{text-align:right}.empty{color:var(--muted);text-align:center;padding:27px}
+
+.chat-layout{display:grid;grid-template-columns:minmax(220px,290px) minmax(0,1fr);gap:16px;align-items:start}
+.chat-sidebar{position:sticky;top:80px;max-height:calc(100dvh - 100px);overflow:auto}
+.chat-main{min-width:0}.conversation-list{display:grid;gap:8px;margin-top:12px}
+.conversation{display:block;width:100%;text-align:left;padding:12px;border-radius:10px;white-space:normal}
+.conversation.active{border-color:var(--accent);background:#194c49}.conversation strong{display:block}
+.conversation small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}
+.chat-transcript{height:clamp(240px,48dvh,620px);overflow:auto;overscroll-behavior:contain;padding:10px;display:flex;flex-direction:column;gap:12px;scrollbar-gutter:stable}
+.chat-bubble{flex:none;align-self:flex-start;max-width:88%;background:#1c3048;border:1px solid var(--line);border-radius:14px 14px 14px 3px;padding:12px;overflow-wrap:anywhere}
+.chat-bubble.outgoing{align-self:flex-end;background:#123e3b;border-color:#2b7c6f;border-radius:14px 14px 3px 14px}
+.chat-bubble .entry-footer{font-size:11px}.chat-bubble button{font-size:11px;padding:5px 8px}.chat-compose textarea{min-height:72px}
+@media(max-width:760px){.chat-layout{grid-template-columns:1fr}.chat-sidebar{position:static;max-height:220px}.chat-bubble{max-width:96%}}
 </style>
 <link rel="stylesheet" href="/assets/web_theme.css?v=29">
 </head>
 <body>
 <main>
 <nav><span class="mark">OK5TVR · APRS KISS</span><a id="admin" href="#">Nastavení</a><a id="map" href="#">Mapa</a><a id="objects_nav" href="#">APRS objekty</a><a id="diagnostics_nav" href="#">Diagnostika</a></nav>
-<h1>APRS zprávy</h1>
-<p>Adresované zprávy přes <b>UV-K1(8) · USB KISS TNC · 144,800 MHz FM</b>. Přenos probíhá přes rádio, nikoli přes APRS-IS → RF. Zprávy jsou veřejné a mohou je číst ostatní radioamatéři.</p>
+<h1 data-cs="APRS chat" data-en="APRS chat">APRS chat</h1>
+<p data-cs="Adresované APRS zprávy přes KISS TNC. Přenos probíhá přes rádio. Zprávy jsou veřejné a mohou je číst ostatní radioamatéři." data-en="Addressed APRS messages via KISS TNC over radio. Messages are public and can be read by other radio amateurs.">Adresované APRS zprávy přes KISS TNC. Přenos probíhá přes rádio. Zprávy jsou veřejné a mohou je číst ostatní radioamatéři.</p>
 <div class="statrow">
  <div class="stat"><span class="muted">USB TNC</span><b id="radio" style="font-size:15px">…</b></div>
  <div class="stat"><span class="muted">Moje značka</span><b id="mycall" style="font-size:18px">…</b></div>
@@ -47,10 +59,23 @@ button.primary{background:#128073;border-color:#3bbda9}button.danger{color:#ffd2
  <div class="stat"><span class="muted">Outbox</span><b id="numout">0</b></div>
  <div class="stat"><span class="muted">Čeká na ACK</span><b id="pending">0</b></div>
 </div>
-<div class="grid">
- <div>
- <section>
-  <h2>Nová APRS zpráva</h2>
+<div class="chat-layout">
+ <section class="chat-sidebar" aria-label="Konverzace">
+  <h2 data-cs="Konverzace" data-en="Conversations">Konverzace</h2>
+  <button id="new_chat" data-cs="Nová konverzace" data-en="New conversation">Nová konverzace</button>
+  <label for="chat_search" data-cs="Hledat stanici" data-en="Find station">Hledat stanici</label>
+  <input id="chat_search" type="search" autocomplete="off" placeholder="CALL / SSID">
+  <div id="conversations" class="conversation-list"></div>
+ </section>
+ <div class="chat-main">
+  <section class="chat-thread">
+   <div class="entry-header"><h2 id="chat_title">APRS chat</h2><button id="refresh" data-cs="Obnovit" data-en="Refresh">Obnovit</button></div>
+   <p class="hint" data-cs="ACK potvrzuje příjem aplikací stanice, nikoli přečtení člověkem." data-en="ACK confirms reception by the station application, not that a person read it.">ACK potvrzuje příjem aplikací stanice, nikoli přečtení člověkem.</p>
+   <div id="items" class="chat-transcript" role="log" aria-label="APRS chat" aria-live="polite"></div>
+   <p id="messages_load_error" class="bad" role="alert" hidden></p>
+  </section>
+ <section class="chat-compose">
+  <h2 data-cs="Napsat zprávu" data-en="Write a message">Napsat zprávu</h2>
   <label for="target">Cílová značka / SSID</label>
   <input id="target" maxlength="9" autocomplete="off" spellcheck="false" placeholder="OK1ABC-9">
   <label for="path_preset">RF cesta</label>
@@ -66,9 +91,11 @@ button.primary{background:#128073;border-color:#3bbda9}button.danger{color:#ffd2
   <label for="body">Text zprávy</label>
   <textarea id="body" maxlength="67" spellcheck="false" placeholder="Ahoj, test APRS zpravy..." aria-describedby="counter"></textarea>
   <div id="counter" class="hint">0 / 67 ASCII znaků</div>
-  <p class="hint">Bez české diakritiky. Zpráva dostane identifikátor `{NNN}` a bude odeslána maximálně podle nastavení níže, dokud nepřijde ACK/REJ.</p>
+  <p class="hint" data-cs="Použij ASCII bez diakritiky. Zpráva dostane ID a bude opakována podle Nastavení, dokud nepřijde ACK/REJ nebo se vyčerpají pokusy." data-en="Use ASCII without accented characters. Each message gets an ID and retries according to Settings until ACK/REJ or the attempt limit.">Použij ASCII bez diakritiky. Zpráva dostane ID a bude opakována podle Nastavení, dokud nepřijde ACK/REJ nebo se vyčerpají pokusy.</p>
   <button class="primary" id="send">Odeslat přes RF</button>
  </section>
+ </div>
+</div>
  <section id="message-settings" class="settings-only">
   <h2>Nastavení APRS zpráv</h2>
   <label for="default_target">Výchozí cílová značka</label><input id="default_target" maxlength="9" spellcheck="false" placeholder="např. OK1ABC-9">
@@ -84,15 +111,6 @@ button.primary{background:#128073;border-color:#3bbda9}button.danger{color:#ffd2
   <p class="hint">Bez automatického ACK můžeš každou přijatou zprávu potvrdit ručně. Změna výchozí cesty nebo značky přeruší čekající zprávy.</p>
   <button id="save">Uložit nastavení zpráv</button>
  </section>
- </div>
- <section>
-  <h2>Historie zpráv</h2>
-  <div class="tabs"><button class="tab active" id="tabin">Inbox <span id="tabin_count"></span></button><button class="tab" id="tabout">Outbox <span id="tabout_count"></span></button><button id="refresh">Obnovit</button></div>
-  <div id="items" class="list" aria-live="polite"><div class="empty">Načítám zprávy…</div></div>
-  <p id="messages_load_error" class="bad" role="alert" hidden></p>
-  <p class="hint" style="margin-top:15px">Stav „Čeká ACK“ znamená, že byl rámec zapsán do USB TNC; skutečný RF přenos je nutné ověřit rádiem. „ACK přijato“ znamená protokolové potvrzení, nikoli přečtení člověkem.</p>
- </section>
-</div>
 <section id="receive_diagnostics">
  <h2>Diagnostika příjmu zpráv</h2>
  <p class="hint">Zobrazují se také APRS zprávy pro jiné adresáty, které TNC skutečně přijalo, ale Inbox je správně ignoruje. Pokud zde zprávy nejsou a v mapě přibývají pozice, otestuj zprávu cílenou na některou z přijímaných značek.</p>
@@ -112,7 +130,10 @@ $('admin').href=authUrl('/control');$('map').href=authUrl('/map');
 $('objects_nav').href=authUrl('/objects');
 $('diagnostics_nav').href=authUrl('/operations')+'#diagnostics';
 const label={queued:'Čeká na USB',usb_queued:'V USB frontě',waiting_ack:'Čeká na ACK',ack:'ACK přijato',rej:'REJ – odmítnuto',failed:'Bez ACK',interrupted:'Přerušeno',cancelled:'Zrušeno'};
-let pane='inbox',last=null,configured=false,loading=false;
+let last=null,configured=false,loading=false,activeCall='',transcriptSignature='';
+const drafts=new Map(),readPending=new Set();
+const displayTime=value=>{const d=new Date(value);return Number.isNaN(d.getTime())?value:d.toLocaleString(document.documentElement.lang.startsWith('en')?'en-GB':'cs-CZ');};
+const text=(cs,en)=>document.documentElement.lang.toLowerCase().startsWith('en')?en:cs;
 $('send').disabled=true;
 $('save').disabled=true;
 function toast(msg,error=false){$('toast').textContent=tr(msg);$('toast').style.borderColor=error?'#ad5c69':'#557b8b';}
@@ -152,35 +173,78 @@ function render(){if(!last)return;
  $('mycall').textContent=last.call;$('radio').textContent=last.radio_ready?tr('Připojeno'):tr('Odpojeno');
  $('radio').className=last.radio_ready?'good':'bad';
  $('numin').textContent=last.stats.inbox;$('numout').textContent=last.stats.outbox;$('pending').textContent=last.stats.pending;
- $('tabin_count').textContent='('+last.stats.inbox+')';$('tabout_count').textContent='('+last.stats.outbox+')';
- $('tabin').classList.toggle('active',pane==='inbox');$('tabout').classList.toggle('active',pane==='outbox');
- const list=last[pane],wrap=$('items');wrap.replaceChildren();
- if(!list.length){wrap.append(elem('div','empty',pane==='inbox'?tr('Zatím nebyla přijata žádná adresovaná zpráva.'):tr('Outbox je zatím prázdný.')));return;}
- for(const msg of list){const card=elem('article','entry'),header=elem('div','entry-header');
-  header.append(elem('strong','',pane==='inbox'?tr('Od')+' '+msg.sender:tr('Komu')+' '+msg.recipient));
-  const status=pane==='inbox'?(msg.ack_sent?tr('ACK odesláno do TNC ×')+msg.ack_sent:tr('Přijato')):tr(label[msg.status]||msg.status);
-  header.append(elem('span','badge '+(msg.status==='ack'?'good':msg.status==='rej'||msg.status==='failed'?'bad':''),status));card.append(header);
-  card.append(elem('div','entry-body',msg.text));
-  const footer=elem('div','entry-footer');
-  const info=pane==='inbox'?msg.arrived_at+' · '+tr('Komu')+' '+msg.recipient+' · ID '+(msg.message_id||tr('bez ID'))+' · '+tr('cesta')+' '+(msg.path||'DIRECT')+(msg.duplicates?' · '+tr('opakování')+' '+msg.duplicates:'')
-   :msg.created_at+' · ID '+msg.message_id+' · '+(msg.path||'DIRECT')+' · TX '+msg.attempts+'/'+msg.max_attempts;
-  footer.append(elem('span','',info));
-  const buttons=elem('div','');
-  if(pane==='inbox'){
-   if(msg.message_id)appendButton(buttons,'Ruční ACK',async()=>{if(!confirm(tr('Odeslat JEDNO protokolové ACK na RF stanici ')+msg.sender+'?'))return;
-    try{toast(await request('message_ack',{id:msg.id,confirm:true}));refresh();}catch(e){toast(e.message,true);}});
-   if(msg.message_id)appendButton(buttons,'Odmítnout (REJ)',async()=>{if(!confirm(tr('Odeslat REJ přes RF? Protokolové odmítnutí zprávy.')))return;
-    try{toast(await request('message_rej',{id:msg.id,confirm:true}));refresh();}catch(e){toast(e.message,true);}});
-   appendButton(buttons,'Odpovědět',()=>{$('target').value=msg.sender;window.scrollTo({top:0,behavior:'smooth'});$('body').focus();});
-  }else{
-   if(['queued','usb_queued','waiting_ack'].includes(msg.status))appendButton(buttons,'Zrušit opakování',async()=>{
-    if(!confirm(tr('Zrušit budoucí opakování? Již zadaný USB paket nelze odvolat.')))return;
-    try{toast(await request('message_cancel',{id:msg.id}));refresh();}catch(e){toast(e.message,true);}});
-   else appendButton(buttons,'Znovu napsat',()=>{$('target').value=msg.recipient;$('body').value=msg.text;setPath(msg.path);$('body').oninput();window.scrollTo({top:0,behavior:'smooth'});});
+ renderChat();
+}
+function selectConversation(call){
+ drafts.set(activeCall,{body:$('body').value,path:$('path_preset').value,custom:$('custom_path').value});
+ activeCall=call.trim().toUpperCase();$('target').value=activeCall;
+ const draft=drafts.get(activeCall);$('body').value=draft?.body||'';
+ if(draft){$('path_preset').value=draft.path;$('custom_path').value=draft.custom;$('path_preset').onchange();}
+ $('body').oninput();transcriptSignature='';renderChat();
+}
+function renderChat(){
+ if(!last)return;
+ const search=$('chat_search').value.trim().toUpperCase(),sidebar=$('conversations');
+ sidebar.replaceChildren();
+ for(const conv of last.conversations||[]){
+  if(search&&!conv.callsign.includes(search))continue;
+  const button=elem('button','conversation'+(conv.callsign===activeCall?' active':''));
+  button.setAttribute('aria-pressed',String(conv.callsign===activeCall));
+  button.append(elem('strong','',conv.callsign+(conv.unread?' · '+conv.unread+' '+text('nových','new'):'')));
+  button.append(elem('small','',(conv.direction==='out'?text('Já: ','Me: '):'')+conv.preview));
+  button.append(elem('small','',displayTime(conv.last)));button.onclick=()=>selectConversation(conv.callsign);sidebar.append(button);
+ }
+ if(!sidebar.children.length)sidebar.append(elem('p','hint',text('Žádné konverzace. Zadej CALL příjemce.','No conversations. Enter a recipient CALL.')));
+ $('chat_title').textContent=activeCall?'APRS · '+activeCall:text('Nová konverzace','New conversation');
+ const messages=(last.chat_messages||[]).filter(row=>row.peer===activeCall);
+ const signature=JSON.stringify([activeCall,document.documentElement.lang,messages]);
+ if(signature!==transcriptSignature){
+  const wrap=$('items'),bottom=wrap.scrollHeight-wrap.scrollTop-wrap.clientHeight<55,previous=wrap.scrollTop,changedPeer=!transcriptSignature;
+  wrap.replaceChildren();
+  if(!messages.length)wrap.append(elem('div','empty',text('Zatím žádné zprávy v této konverzaci.','No messages in this conversation yet.')));
+  for(const msg of messages){
+   const outgoing=msg.direction==='out',card=elem('article','chat-bubble'+(outgoing?' outgoing':''));
+   card.append(elem('strong','',msg.sender+' → '+msg.recipient));card.append(elem('div','entry-body',msg.text));
+   const footer=elem('div','entry-footer');
+   const state=outgoing?tr(label[msg.status]||msg.status):text('Přijato','Received');
+   footer.append(elem('span',msg.status==='ack'?'good':'',displayTime(msg.at)+' · '+state));
+   const detail=elem('div','hint','ID '+(msg.message_id||tr('bez ID'))+' · '+(msg.path||'DIRECT')+(outgoing?' · TX '+msg.attempts+'/'+msg.max_attempts:''));
+   card.append(footer,detail);
+   if(msg.last_error)card.append(elem('div','bad',msg.last_error));
+   const buttons=elem('div','inline');
+   if(!outgoing&&msg.message_id){
+    for(const [name,action] of [['ACK','message_ack'],['REJ','message_rej']])appendButton(buttons,name,async()=>{
+     if(!confirm(text('Odeslat ','Transmit ')+name+text(' přes RF?',' over RF?')))return;
+     try{toast(await request(action,{id:msg.id,confirm:true}));await refresh();}catch(e){toast(e.message,true);}
+    });
+   }
+   if(outgoing&&['queued','usb_queued','waiting_ack'].includes(msg.status))appendButton(buttons,'Zrušit opakování',async()=>{
+    try{toast(await request('message_cancel',{id:msg.id}));await refresh();}catch(e){toast(e.message,true);}
+   });
+   card.append(buttons);wrap.append(card);
   }
-  footer.append(buttons);card.append(footer);wrap.append(card);
+  wrap.scrollTop=changedPeer||bottom?wrap.scrollHeight:previous;transcriptSignature=signature;
+ }
+ if(!document.hidden&&activeCall){
+  const unread=messages.filter(msg=>msg.direction==='in'&&!msg.read);
+  if(unread.length){
+   const through=Math.max(...unread.map(msg=>msg.id)),call=activeCall,key=call+':'+through;
+   if(!readPending.has(key)){
+    readPending.add(key);
+    request('message_thread_read',{callsign:call,through_id:through}).then(()=>{
+     for(const msg of last.chat_messages||[])if(msg.peer===call&&msg.direction==='in'&&msg.id<=through)msg.read=1;
+     const conv=(last.conversations||[]).find(c=>c.callsign===call);if(conv)conv.unread=(last.chat_messages||[]).filter(m=>m.peer===call&&m.direction==='in'&&!m.read).length;
+     renderChat();
+    }).catch(e=>{readPending.delete(key);toast(e.message,true);});
+   }
+  }
  }
 }
+$('target').onchange=()=>selectConversation($('target').value);
+$('new_chat').onclick=()=>{selectConversation('');$('target').focus();};
+$('chat_search').oninput=renderChat;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+
 async function refresh(){
  if(loading)return;
  loading=true;
@@ -192,7 +256,7 @@ async function refresh(){
  $('messages_load_error').textContent='';
  $('send').disabled=false;
  $('save').disabled=false;
- if(!configured){$('target').value=last.default_target;$('default_target').value=last.default_target;
+ if(!configured){if(!activeCall){activeCall=last.default_target||last.conversations?.[0]?.callsign||'';$('target').value=activeCall;}$('default_target').value=last.default_target;
    $('default_path').value=last.default_path||'DIRECT';setPath(last.default_path);
    $('retry').value=last.retry_seconds;$('attempts').value=last.max_attempts;$('autoack').checked=last.auto_ack;
    $('aliases').value=(last.receive_aliases||[]).join(',');configured=true;
@@ -219,7 +283,7 @@ $('send').onclick=async()=>{const target=$('target').value.trim().toUpperCase(),
  if(!/^[\x20-\x7E]{1,67}$/.test(text)||/[{}]/.test(text)){toast(tr('Použij 1–67 znaků ASCII bez diakritiky a { nebo }.'),true);return;}
  if(!confirm(tr('Odeslat APRS zprávu z ')+(last?.call||tr('vlastní značky'))+tr(' na ')+target+tr(' přes ')+(path||'DIRECT')+'?\n\n'+tr('Opakování do ACK: max. ')+(last?.max_attempts||3)+'×. '+tr('Vysílání je veřejné.')))return;
  $('send').disabled=true;
- try{const res=await request('message_send',{confirm:true,target,text,path});toast(tr('Zpráva #')+res.message_id+tr(' zařazena do Outboxu pro ')+res.recipient+'.');$('body').value='';$('body').oninput();pane='outbox';await refresh();}
+ try{const res=await request('message_send',{confirm:true,target,text,path});toast(tr('Zpráva #')+res.message_id+tr(' zařazena do Outboxu pro ')+res.recipient+'.');if(activeCall===target&&$('body').value===text){$('body').value='';$('body').oninput();drafts.delete(target);}transcriptSignature='';await refresh();}
  catch(e){toast(tr('TX zpráva: ')+e.message,true);}finally{$('send').disabled=false;}};
 $('add_digi_alias').onclick=()=>{
  const call=(last?.digi_call||'').trim().toUpperCase();
@@ -237,7 +301,7 @@ $('save').onclick=async()=>{const target=$('default_target').value.trim().toUppe
  try{const aliases=$('aliases').value.split(',').map(v=>v.trim().toUpperCase()).filter(Boolean);
   toast(await request('messages_save',{messages:{target,path,receive_aliases:aliases,auto_ack:auto,retry_seconds:Number($('retry').value),max_attempts:Number($('attempts').value)},confirm_auto_ack:auto}));
   configured=false;await refresh();}catch(e){toast(e.message,true);}};
-$('tabin').onclick=()=>{pane='inbox';render();};$('tabout').onclick=()=>{pane='outbox';render();};$('refresh').onclick=refresh;
+$('refresh').onclick=refresh;
 window.addEventListener('ok5tvr:language',()=>{if(last)render();$('body').oninput();});
 refresh();setInterval(refresh,4500);
 </script>

@@ -1,3 +1,25 @@
+## APRS chat ve webu a Windows
+
+Zprávy nyní otevřeš jako **Chat**: vlevo seznam konverzací podle přesné CALL/SSID
+s poslední zprávou a počtem nepřečtených, vpravo společná časová historie s
+příchozími a odchozími bublinami. Rozepsaný text se při přepínání konverzací
+zachová v paměti otevřeného rozhraní. Web nabízí i hledání stanice a rozložení
+pro mobil. Bulletiny zůstávají na samostatné stránce **Bulletiny**.
+
+Používá se původní APRS RF přenos, limit 67 ASCII znaků, RF cesta, opakování a
+ACK/REJ. Stav ACK potvrzuje příjem aplikací protistanice, nikoli přečtení
+člověkem. Otevření konverzace označí zobrazenou historii jako místně přečtenou;
+tato akce nic nevysílá a nezapíná automatické ACK. Historie a místní přečtení
+zůstávají v původní SQLite databázi po restartu (dosavadní limit historie
+500 přijatých zpráv a 500 dokončených odeslaných zpráv, plus čekající zprávy).
+Po restartu se přerušené odesílání samo neobnovuje.
+
+The web and native Windows UI now share an APRS chat: exact CALL/SSID threads,
+incoming/outgoing bubbles, persistent history, unread counts and real delivery
+states. ACK is station reception, not a human read receipt. Opening a thread
+only updates local read state and never transmits. Drafts survive thread
+switches within the open UI. Existing RF transmission rules remain in force.
+
 ## BBS se nepřipojí, APRS funguje — UV-K1 KISS TNC
 
 V aplikaci F4HWN KISS TNC pro Labs 6.3.0 a Fusion 7.0.0 byla reprodukována chyba: zahazuje krátké AX.25 řídicí rámce potřebné pro připojení BBS. Opravené doplňkové aplikace rádia, rozdělené podle verze firmwaru, a návod jsou v [firmware/kiss-bbs-fix](firmware/kiss-bbs-fix/README.md). Pouhá aktualizace monitoru tuto chybu rádia neodstraní. Oprava prošla testy C demodulátoru a ARM sestavením; skutečné RF spojení zatím nebylo ověřeno.

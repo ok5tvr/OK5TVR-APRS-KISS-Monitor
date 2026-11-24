@@ -77,14 +77,14 @@ class DesktopBackendTests(unittest.TestCase):
                 self.assertIn('BBS',tabs)
                 self.assertTrue(app.bbs_sessions.winfo_exists())
                 self.assertTrue(app.object_list.winfo_exists())
-                self.assertTrue(any(t in tabs for t in ('Zprávy','Messages')))
+                self.assertTrue(any(t in tabs for t in ('Chat',)))
                 self.assertTrue(any(t in tabs for t in ('Objekty','Objects')))
                 self.assertIsNone(svc.web.httpd)
                 app.notebook.select(app.messages_tab);root.update()
-                self.assertTrue(app.in_tree.winfo_exists())
+                self.assertTrue(app.chat.conversations.winfo_exists())
                 app.language.set('EN');app.switch_language();root.update()
                 translated=[app.notebook.tab(tab,'text') for tab in app.notebook.tabs()]
-                self.assertIn('Messages',translated)
+                self.assertIn('Chat',translated)
                 self.assertIn('Objects',translated)
                 calls=[]
                 def action(name,payload=None,callback=None,**kwargs):
@@ -92,6 +92,20 @@ class DesktopBackendTests(unittest.TestCase):
                     result=svc._execute(name,payload or {})
                     if callback:callback(result)
                 app._act=action;app._confirm=lambda *args:True
+                # Native chat renders a persistent transcript and preserves each draft.
+                svc.messages.receive(decode_ax25(encode_ui_packet('OK1ABC-7','APRS','',
+                    ':OK5TVR-10:Native chat test{rx1')),True)
+                # Service identity is configuration-dependent; address its real mailbox.
+                from aprs_messages import message_info
+                svc.messages.receive(decode_ax25(encode_ui_packet('OK1ABC-7','APRS','',
+                    message_info(svc.messages.own_call,'Native chat reply','rx2'))),True)
+                app.chat.select('OK1ABC-7');app._refresh(force=True);root.update()
+                app.m_body.set('draft A');app.chat.select('OK2DEF-9')
+                app.m_body.set('draft B');app.chat.select('OK1ABC-7');root.update()
+                self.assertEqual(app.m_body.get(),'draft A')
+                labels=[child.cget('text') for bubble in app.chat.bubbles.winfo_children()
+                        for child in bubble.winfo_children() if child.winfo_class()=='Label']
+                self.assertIn('Native chat reply',labels)
                 app.desktop_mode('bbs');self.assertEqual(svc.operating_mode,'bbs')
                 self.assertEqual(calls[-1][0],'mode_set')
                 app.notebook.select(app.objects_tab);root.update()

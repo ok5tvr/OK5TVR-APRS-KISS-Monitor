@@ -28,7 +28,7 @@ class NavigationTests(unittest.TestCase):
         self.assertIn('id="diagnostics"', operations)
         self.assertIn('id="objects_nav"', messages)
         self.assertIn('id="diagnostics_nav"', messages)
-        for tab in ("'Příjem / TX'", "'Mapa'", "'Zprávy'", "'Objekty'", "'iGate / DIGI'", "'Telemetrie'", "'Diagnostika / deník'"):
+        for tab in ("'Příjem / TX'", "'Mapa'", "'Chat'", "'Objekty'", "'iGate / DIGI'", "'Telemetrie'", "'Diagnostika / deník'"):
             self.assertIn(tab, desktop)
         self.assertIn("'with_web':False", desktop)
         self.assertNotIn('webbrowser.open(', desktop)

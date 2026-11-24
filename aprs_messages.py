@@ -27,7 +27,7 @@ BAD_HOPS = {'TCPIP', 'TCPXX', 'NOGATE', 'RFONLY', 'APRS', 'TRACE', 'RELAY', 'WID
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec='seconds')
+    return datetime.now(timezone.utc).isoformat(timespec='microseconds')
 
 
 def normalize_call(value: str) -> str:
@@ -115,6 +115,29 @@ def parse_message(info: bytes) -> dict | None:
         return None
 
 
+def chat_history(inbox, outbox):
+    """One chronological transcript per exact CALL/SSID; ACKs stay delivery states."""
+    conversations = {}
+    messages = []
+    for direction, rows, peer_key, time_key in (
+            ('in', inbox, 'sender', 'arrived_at'),
+            ('out', outbox, 'recipient', 'created_at')):
+        for row in rows:
+            peer = row[peer_key]
+            message = dict(row, direction=direction, peer=peer, at=row[time_key])
+            messages.append(message)
+    messages.sort(key=lambda row: (datetime.fromisoformat(row['at'].replace('Z', '+00:00')),
+                                   row['id'], row['direction']))
+    for row in messages:
+        conv = conversations.setdefault(row['peer'], dict(callsign=row['peer'], inbox=0,
+                                       outbox=0, unread=0, last='', preview='', direction=''))
+        conv['inbox' if row['direction'] == 'in' else 'outbox'] += 1
+        conv['unread'] += int(row['direction'] == 'in' and not row['read'])
+        conv.update(last=row['at'], preview=row['text'], direction=row['direction'])
+    return sorted(conversations.values(), key=lambda row: (row['last'], row['callsign']),
+                  reverse=True), messages
+
+
 class MessageManager:
     """SQLite message history, matching ACKs, strictly bounded RF TX/retry."""
 
@@ -192,7 +215,8 @@ class MessageManager:
         with self.lock:
             self.db.close()
 
-    def snapshot(self, count=150):
+    def snapshot(self, count=500):
+        count = max(1, min(int(count), 500))
         with self.lock:
             inbox = [dict(v) for v in self.db.execute('''SELECT id,arrived_at,sender,recipient,text,
               message_id,path,duplicates,ack_sent,source,read FROM inbox ORDER BY id DESC LIMIT ?''', (count,))]
@@ -200,29 +224,21 @@ class MessageManager:
               message_id,path,status,attempts,max_attempts,last_error FROM outbox ORDER BY id DESC LIMIT ?''', (count,))]
             bulletins = [dict(v) for v in self.db.execute('''SELECT * FROM bulletins
               ORDER BY id DESC LIMIT ?''', (count,))]
+            # Summaries cover all retained history, independent of a legacy preview limit.
+            all_in = [dict(r) for r in self.db.execute('SELECT * FROM inbox ORDER BY id DESC')]
+            all_out = [dict(r) for r in self.db.execute('SELECT * FROM outbox ORDER BY id DESC')]
             stats = {'inbox': self.db.execute('SELECT COUNT(*) FROM inbox').fetchone()[0],
                      'outbox': self.db.execute('SELECT COUNT(*) FROM outbox').fetchone()[0],
                      'pending': self.db.execute('''SELECT COUNT(*) FROM outbox
                        WHERE status IN ('queued','usb_queued','waiting_ack')''').fetchone()[0]}
-        conversations = {}
-        for row in inbox:
-            source=row['sender']
-            conv=conversations.setdefault(source,{'callsign':source,'inbox':0,'outbox':0,'unread':0,'last':''})
-            conv['inbox']+=1
-            conv['unread']+=not row['read']
-            conv['last']=max(conv['last'],row['arrived_at'])
-        for row in outbox:
-            source=row['recipient']
-            conv=conversations.setdefault(source,{'callsign':source,'inbox':0,'outbox':0,'unread':0,'last':''})
-            conv['outbox']+=1
-            conv['last']=max(conv['last'],row['updated_at'])
+        conversations, chat_messages = chat_history(all_in, all_out)
         return {'call': self.own_call, 'default_path': self.default_path,
                 'auto_ack': self.auto_ack, 'retry_seconds': self.retry_seconds,
                 'max_attempts': self.max_attempts, 'receive_aliases': list(self.receive_aliases),
                 'receive_calls': list(self.receive_calls), 'heard_messages': list(self.heard),
                 'stats': stats, 'inbox': inbox, 'outbox': outbox,
-                'bulletins':bulletins,'conversations':sorted(conversations.values(),key=lambda r:r['last'],reverse=True),
-                'unread':sum(not p['read'] for p in inbox),
+                'bulletins':bulletins,'conversations':conversations,'chat_messages':chat_messages,
+                'unread':sum(not p['read'] for p in all_in),
                 'unread_bulletins':sum(not p['read'] for p in bulletins),
                 'blocked_senders':list(self.blocked_senders)}
 
@@ -428,6 +444,16 @@ class MessageManager:
         with self.lock,self.db:
             cursor=self.db.execute(f'UPDATE {table} SET read=1 WHERE id=?',(identifier,))
             return {'kind':kind,'id':identifier,'found':cursor.rowcount>0}
+
+    def mark_conversation_read(self, callsign, through_id):
+        """Mark only the messages displayed by the client, with no RF side effect."""
+        callsign = normalize_call(callsign)
+        if type(through_id) is not int or not 1 <= through_id <= 10000000000:
+            raise ValueError('Invalid conversation message ID')
+        with self.lock, self.db:
+            cursor = self.db.execute('UPDATE inbox SET read=1 WHERE sender=? AND id<=? AND read=0',
+                                     (callsign, through_id))
+            return {'callsign': callsign, 'marked': cursor.rowcount}
 
     def _heard(self, sender: str, target: str, result: str, note: str):
         # Memory-only diagnostic: public RF headers, bounded history.

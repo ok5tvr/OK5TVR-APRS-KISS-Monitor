@@ -119,3 +119,7 @@ body[data-shell] #global-navigation{justify-content:flex-start}body[data-shell] 
 body[data-shell] #station-content [id]{scroll-margin-top:calc(var(--shell-height) + 16px)}
 
 body[data-shell][data-active-tab="home"] .page-heading{display:none}
+
+body[data-view-role="settings-messages"] .chat-layout{display:none!important}
+body[data-view-role="aprs-messages"] .chat-bubble{max-width:88%}
+@media(max-width:760px){body[data-view-role="aprs-messages"] .chat-bubble{max-width:96%}}

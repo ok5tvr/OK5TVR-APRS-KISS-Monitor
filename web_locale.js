@@ -2,6 +2,15 @@
 "use strict";
 (() => {
 const english = {
+  "APRS chat": "APRS chat",
+  "Chat": "Chat",
+  "Bulletiny": "Bulletins",
+  "Napsat zprávu": "Write a message",
+  "Nová konverzace": "New conversation",
+  "Hledat stanici": "Find station",
+  "APRS bulletiny": "APRS bulletins",
+  "Otevřít APRS chat": "Open APRS chat",
+  "ACK potvrzuje příjem aplikací stanice, nikoli přečtení člověkem.": "ACK confirms reception by the station application, not that a person read it.",
   "BBS klient · vzdálené spojení": "BBS client · remote connection",
   "Klient a server sdílejí jedno TNC a nemohou běžet současně. Připojení klienta vypne místní server.": "Client and server share one TNC and cannot run together. Connecting the client stops the local server.",
   "Značka vzdálené BBS / SSID": "Remote BBS callsign / SSID",

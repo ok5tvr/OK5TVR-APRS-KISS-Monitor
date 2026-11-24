@@ -565,6 +565,8 @@ class APRSService:
             self.journal.log('MSG','settings',detail='Receive SSIDs/ACK settings saved')
             return ('Nastavení zpráv uloženo. Aktivní iGate a DIGI zůstávají beze změny. '
                     'Zprávy přijímáme pro: '+', '.join(self.messages.receive_calls))
+        if action == 'message_thread_read':
+            return self.messages.mark_conversation_read(data.get('callsign'), data.get('through_id'))
         if action == 'message_read':
             return self.messages.mark_read(data.get('kind'),data.get('id'))
         if action == 'isrf_save':

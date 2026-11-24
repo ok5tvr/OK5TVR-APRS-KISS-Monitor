@@ -19,6 +19,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from desktop_station import StationDesktop, FONT, FONT_BOLD, MONO
+from desktop_chat import APRSChat
 from aprs_service import APRSService
 from aprs_station import load_settings, save_settings
 from service_config import ServiceConfig
@@ -350,7 +351,7 @@ class DesktopApp(StationDesktop):
         self.bbs_tab=self.tab('BBS','BBS')
         self.monitor=self.tab('Příjem / TX','Monitor / TX')
         self.map_tab=self.tab('Mapa','Map')
-        self.messages_tab=self.tab('Zprávy','Messages')
+        self.messages_tab=self.tab('Chat','Chat')
         self.objects_tab=self.tab('Objekty','Objects')
         self.config_tab=self.tab('iGate / DIGI','iGate / DIGI')
         self.telemetry_tab=self.tab('Telemetrie','Telemetry')
@@ -441,18 +442,9 @@ class DesktopApp(StationDesktop):
         self.native_map.on_pin=self.pin_selected
 
     def _build_messages(self):
-        top=self.pane(self.messages_tab,'Nová zpráva přes RF / USB KISS','New message via RF / USB KISS')
-        top.pack(fill='x',padx=8,pady=(8,5))
-        fields=tk.Frame(top,bg=PANEL)
-        fields.pack(fill='x')
-        left=tk.Frame(fields,bg=PANEL)
-        left.pack(side='left',fill='x',expand=True,padx=(0,12))
-        right=tk.Frame(fields,bg=PANEL)
-        right.pack(side='left',fill='x',expand=True)
-        self.m_target=self.field(left,'Komu','Recipient',width=13)
-        self.m_path=self.combo(left,'RF cesta','RF path',('DIRECT','WIDE1-1','WIDE1-1,WIDE2-1'),'WIDE1-1')
-        self.m_body=self.field(right,'Text (ASCII)','Message (ASCII)',width=55)
-        self.button(right,'Odeslat APRS zprávu','Send APRS message',self.send_message,kind='primary').pack(anchor='e',pady=5)
+        self.chat=APRSChat(self.messages_tab,self)
+        self.chat.pack(fill='both',expand=True)
+        # Settings remain available separately from the conversation transcript.
         opts=tk.Frame(self.messages_tab,bg=PANEL,padx=10,pady=7)
         opts.pack(fill='x',padx=8,pady=4)
         self.m_aliases=tk.StringVar()
@@ -466,34 +458,6 @@ class DesktopApp(StationDesktop):
         cb.pack(side='left')
         self.labels.append((cb,'Automatické ACK (RF TX)','Automatic ACK (RF TX)'))
         self.button(opts,'Uložit nastavení','Save settings',self.save_message_settings).pack(side='left',padx=8)
-        self.msg_overview=tk.StringVar(value='Inbox 0 · Outbox 0')
-        self.label(self.messages_tab,'','',textvariable=self.msg_overview,fg=GREEN).pack(anchor='w',padx=15,pady=3)
-        panels=tk.PanedWindow(self.messages_tab,orient='vertical',bg=BG,sashwidth=5)
-        panels.pack(fill='both',expand=True,padx=8,pady=(2,4))
-        boxin=tk.Frame(panels,bg=PANEL)
-        panels.add(boxin,minsize=145,stretch='always')
-        self.label(boxin,'Inbox – přijaté RF zprávy','Inbox – received RF messages',
-                   fg=GREEN,bg=PANEL,font=(FONT_BOLD,11)).pack(anchor='w',padx=7,pady=5)
-        grid,self.in_tree=self._tree(boxin,('UTC','Od','Komu','Text','ID'),(175,110,110,620,60),height=8)
-        grid.pack(fill='both',expand=True,padx=5)
-        buttons=tk.Frame(boxin,bg=PANEL)
-        buttons.pack(fill='x',padx=5,pady=4,before=grid)
-        self.button(buttons,'ACK','ACK',lambda:self.ack_message(False)).pack(side='left',padx=4)
-        self.button(buttons,'REJ','REJ',lambda:self.ack_message(True),kind='warn').pack(side='left',padx=4)
-        self.button(buttons,'Odpovědět','Reply',self.reply_message).pack(side='left',padx=4)
-        boxout=tk.Frame(panels,bg=PANEL)
-        panels.add(boxout,minsize=145,stretch='always')
-        self.label(boxout,'Outbox – odeslané zprávy','Outbox – sent messages',
-                   fg=GREEN,bg=PANEL,font=(FONT_BOLD,11)).pack(anchor='w',padx=7,pady=5)
-        grid,self.out_tree=self._tree(boxout,('UTC','Komu','Text','Stav','Pokusy','ID'),(160,110,560,115,70,60),height=7)
-        grid.pack(fill='both',expand=True,padx=5)
-        btm=tk.Frame(boxout,bg=PANEL)
-        btm.pack(fill='x',padx=5,pady=4,before=grid)
-        self.button(btm,'Zrušit opakování','Cancel retries',self.cancel_message).pack(side='left',padx=4)
-        self.button(btm,'Obnovit','Refresh',lambda:self._refresh(force=True)).pack(side='left',padx=4)
-        self.msg_diagnostics=tk.StringVar(value='')
-        self.label(self.messages_tab,'','',textvariable=self.msg_diagnostics,fg=MUTED,
-                   anchor='w',wraplength=1150).pack(fill='x',padx=12,pady=3)
 
     def _build_config(self):
         ribbon=tk.Frame(self.config_tab,bg=BG,pady=7)
@@ -795,34 +759,7 @@ class DesktopApp(StationDesktop):
         if idx<len(self._map_rows):self._display_station(self._map_rows[idx])
 
     def _refresh_messages(self,force):
-        snapshot=self.service.messages_snapshot()
-        self.current_inbox=snapshot['inbox']
-        self.current_outbox=snapshot['outbox']
-        serial=(tuple((r['id'],r['duplicates'],r['ack_sent']) for r in snapshot['inbox']),
-                tuple((r['id'],r['status'],r['attempts'],r['last_error']) for r in snapshot['outbox']))
-        self.msg_overview.set('RX → '+', '.join(snapshot.get('receive_calls',[]))+
-                              f"   │   Inbox {snapshot['stats']['inbox']} · "
-                              f"Outbox {snapshot['stats']['outbox']} · "
-                              f"Pending {snapshot['stats']['pending']}")
-        if force or self.last_msg!=serial:
-            self.last_msg=serial
-            self.in_tree.delete(*self.in_tree.get_children())
-            self.out_tree.delete(*self.out_tree.get_children())
-            for row in snapshot['inbox']:
-                self.in_tree.insert('','end',iid=str(row['id']),values=(
-                    row['arrived_at'],row['sender'],row['recipient'],row['text'],row['message_id'] or ''))
-            for row in snapshot['outbox']:
-                self.out_tree.insert('','end',iid=str(row['id']),values=(
-                    row['created_at'],row['recipient'],row['text'],row['status'],
-                    f"{row['attempts']}/{row['max_attempts']}",row['message_id']))
-        heard=snapshot.get('heard_messages',[])
-        if heard:
-            lines=[f"{row.get('time','')}  {row.get('sender','')} → {row.get('recipient','')} "
-                   f"[{row.get('result','')}] {row.get('note','')}" for row in heard[:3]]
-            self.msg_diagnostics.set('\n'.join(lines))
-        else:
-            self.msg_diagnostics.set(self.t('Žádná zpráva zachycená přes RF KISS.',
-                                            'No message frames heard via RF KISS.'))
+        self.chat.refresh(self.service.messages_snapshot(),force)
 
     def _refresh_telemetry(self,diag):
         t=diag['telemetry']
@@ -933,41 +870,14 @@ class DesktopApp(StationDesktop):
                              'Messages are public and may be retried until ACK.'):
             return
         def done(value):
-            self.m_body.set('')
-            messagebox.showinfo('APRS',str(value))
+            if self.m_target.get().strip().upper()==call and self.m_body.get().strip()==text:
+                self.m_body.set('')
+                self.chat.drafts.pop(call,None)
+                self.chat.active=call
+                self.chat.signature=''
             self._refresh(force=True)
         self._act('message_send',{'target':call,'text':text,
                                   'path':self.m_path.get(),'confirm':True},callback=done)
-
-    def _selected_message_id(self,tree):
-        selected=tree.selection()
-        if selected:return int(selected[0])
-        messagebox.showwarning('APRS',self.t('Nejprve vyber zprávu v tabulce.',
-                                             'Select a message in the table first.'))
-        return None
-
-    def ack_message(self,reject=False):
-        number=self._selected_message_id(self.in_tree)
-        if number is None:return
-        kind='REJ' if reject else 'ACK'
-        if self._confirm(f'Odeslat jednorázové {kind} přes RF?',
-                         f'Transmit one {kind} response via RF?'):
-            self._act('message_rej' if reject else 'message_ack',
-                      {'id':number,'confirm':True})
-
-    def reply_message(self):
-        number=self._selected_message_id(self.in_tree)
-        if number is None:return
-        for row in self.current_inbox:
-            if row['id']==number:
-                self.m_target.set(row['sender'])
-                self.m_body.set('')
-                return
-
-    def cancel_message(self):
-        number=self._selected_message_id(self.out_tree)
-        if number is not None:
-            self._act('message_cancel',{'id':number})
 
     def save_message_settings(self):
         aliases=[s.strip().upper() for s in self.m_aliases.get().replace(';',',').split(',') if s.strip()]

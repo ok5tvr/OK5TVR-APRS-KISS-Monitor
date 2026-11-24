@@ -112,8 +112,8 @@ footer {padding:12px 22px;border-top:1px solid var(--border);color:var(--muted);
   <button type="button" data-tab="map" role="tab" aria-selected="false" data-cs="Mapa" data-en="Map">Mapa</button>
   <button type="button" data-tab="heard" role="tab" aria-selected="false" data-cs="Mapa doslechu" data-en="RF Heard Map">Mapa doslechu</button>
   <button type="button" data-tab="bbs" role="tab" aria-selected="false" data-cs="AX.25 BBS" data-en="AX.25 BBS">AX.25 BBS</button>
-  <button type="button" data-tab="messages" role="tab" aria-selected="false" data-cs="Zprávy" data-en="Messages">Zprávy</button>
-  <button type="button" data-tab="chat2" role="tab" aria-selected="false" data-cs="Konverzace / bulletiny" data-en="Conversations / Bulletins">Konverzace / bulletiny</button>
+  <button type="button" data-tab="messages" role="tab" aria-selected="false" data-cs="Chat" data-en="Chat">Chat</button>
+  <button type="button" data-tab="chat2" role="tab" aria-selected="false" data-cs="Bulletiny" data-en="Bulletins">Bulletiny</button>
   <button type="button" data-tab="objects" role="tab" aria-selected="false" data-cs="Objekty" data-en="Objects">Objekty</button>
   <button type="button" data-tab="igate" role="tab" aria-selected="false" data-cs="Nastavení / iGate / DIGI" data-en="Settings / iGate / DIGI">Nastavení / iGate / DIGI</button>
   <button type="button" data-tab="telemetry" role="tab" aria-selected="false" data-cs="Telemetrie" data-en="Telemetry">Telemetrie</button>
@@ -149,7 +149,7 @@ footer {padding:12px 22px;border-top:1px solid var(--border);color:var(--muted);
     <button class="home-link" data-open="rx"><strong>01 · Příjem / TX</strong><span>USB KISS, poslední rámce, dekódování AX.25 a volba místního HDMI panelu.</span></button>
     <button class="home-link" data-open="map"><strong>02 · APRS mapa</strong><span>Online a offline mapy, APRS symboly, polohy, GPX / KML / GeoJSON.</span></button>
     <button class="home-link" data-open="igate"><strong>03 · Nastavení</strong><span>iGate, DIGI, USB, GPS, symboly, majáky a připojení k APRS-IS.</span></button>
-    <button class="home-link" data-open="messages"><strong>04 · Zprávy</strong><span>Inbox, Outbox, potvrzení ACK/REJ a odeslání RF zpráv.</span></button>
+    <button class="home-link" data-open="messages"><strong>04 · Chat</strong><span data-cs="Konverzace podle CALL/SSID, historie a potvrzení ACK." data-en="Conversations by CALL/SSID, history and ACK status.">Konverzace podle CALL/SSID, historie a potvrzení ACK.</span></button>
     <button class="home-link" data-open="objects"><strong>05 · APRS objekty</strong><span>Správa objektů a ruční vysílání polohových rámců.</span></button>
     <button class="home-link" data-open="telemetry"><strong>06 · Telemetrie</strong><span>Statistiky za posledních 15 minut a nastavení T#.</span></button>
     <button class="home-link" data-open="diagnostics"><strong>07 · Diagnostika</strong><span>Provozní deník, chyby USB a APRS-IS, export a zálohy.</span></button>
@@ -264,14 +264,10 @@ footer {padding:12px 22px;border-top:1px solid var(--border);color:var(--muted);
 <section class="view" id="tab-messages" hidden></section>
 <section class="view" id="tab-chat2" hidden>
   <div class="panel">
-    <h2>APRS Messaging 2.0</h2>
-    <p class="note">Přijaté RF zprávy mají stav přečtení; bulletiny se ukládají odděleně. Odesílání a ACK/REJ najdeš ve stávající záložce Zprávy.</p>
+    <h2 data-cs="APRS bulletiny" data-en="APRS bulletins">APRS bulletiny</h2>
+    <p class="note"><a data-admin-route="/messages" href="/messages" data-cs="Otevřít APRS chat" data-en="Open APRS chat">Otevřít APRS chat</a></p>
     <div class="toolbar"><button id="chat2-refresh">Načíst zprávy</button>
       <span id="chat2-unread" class="muted"></span></div>
-    <h3>Konverzace</h3>
-    <div class="scroll"><table><thead><tr><th>Stanice</th><th>RX</th><th>TX</th><th>Nepřečtené</th><th>Poslední</th></tr></thead><tbody id="chat2-conversations"></tbody></table></div>
-    <h3>Inbox – nepřečtené a poslední zprávy</h3>
-    <div class="scroll"><table><thead><tr><th>UTC</th><th>Od</th><th>Komu</th><th>Text</th><th>Stav</th></tr></thead><tbody id="chat2-inbox"></tbody></table></div>
     <h3>APRS bulletiny (BLN)</h3>
     <div class="scroll"><table><thead><tr><th>UTC</th><th>Zdroj</th><th>Bulletin</th><th>Text</th><th>Stav</th></tr></thead><tbody id="chat2-bulletins"></tbody></table></div>
     <div class="settings-only"><h3>Blokovaní odesílatelé</h3>
@@ -1271,18 +1267,11 @@ $("heard-csv").onclick=()=>downloadCSV("ok5tvr-heard.csv",
                        x.distance_km,x.last_seen,x.path]));
 async function loadChat2(){
  try{
-  const d=await get("/api/messages"),root=$("chat2-conversations"),
-        inbox=$("chat2-inbox"),bulletins=$("chat2-bulletins");
-  root.replaceChildren();inbox.replaceChildren();bulletins.replaceChildren();
+  const d=await get("/api/messages"),bulletins=$("chat2-bulletins");
+  bulletins.replaceChildren();
   $("chat2-unread").textContent=(d.unread||0)+tr(" nepřečtených zpráv, "," unread messages, ")+
     (d.unread_bulletins||0)+tr(" nepřečtených bulletinů"," unread bulletins");
   $("chat2-blocked").value=(d.blocked_senders||[]).join("\n");
-  for(const c of (d.conversations||[])){
-   const row=document.createElement("tr");
-   for(const v of [c.callsign,c.inbox,c.outbox,c.unread,c.last]){
-    const td=document.createElement("td");td.textContent=String(v??"");row.appendChild(td);
-   }root.appendChild(row);
-  }
   const show=(items,destination,kind)=>{
    for(const r of items){
     const row=document.createElement("tr"),fields=kind==="message"?
@@ -1305,7 +1294,6 @@ async function loadChat2(){
     row.appendChild(td);destination.appendChild(row);
    }
   };
-  show(d.inbox||[],inbox,"message");
   show(d.bulletins||[],bulletins,"bulletin");
  }catch(e){notice("chat2-notice","ERROR: "+e.message);}
 }
